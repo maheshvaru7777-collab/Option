@@ -44,7 +44,7 @@ export const STRATEGY = {
   newBtn: "strategy-new-btn",
   saveBtn: "strategy-save-btn",
   nameInput: "strategy-name-input",
-  symbolInput: "strategy-symbol-input",
+  symbolSelect: "strategy-symbol-select",
   backtestBtn: (id) => `strategy-backtest-${id}`,
   toggleBtn: (id) => `strategy-toggle-${id}`,
   deleteBtn: (id) => `strategy-delete-${id}`,

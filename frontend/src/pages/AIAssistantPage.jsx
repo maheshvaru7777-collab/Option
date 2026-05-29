@@ -130,6 +130,7 @@ export default function AIAssistantPage() {
         </div>
         <div className="border-t border-border p-3 flex gap-2">
           <Input
+            data-testid={AI.input}
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && sendChat()}
@@ -137,6 +138,7 @@ export default function AIAssistantPage() {
             className="bg-secondary border-border rounded-none h-9"
           />
           <Button
+            data-testid={AI.sendBtn}
             onClick={sendChat}
             disabled={chatLoading || !chatInput.trim()}
             className="rounded-none h-9 bg-primary hover:bg-primary/90"

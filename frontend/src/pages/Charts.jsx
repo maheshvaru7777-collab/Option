@@ -27,6 +27,7 @@ export default function Charts() {
     const chart = createChart(containerRef.current, {
       width: containerRef.current.clientWidth,
       height: 460,
+      localization: { locale: "en-US", dateFormat: "yyyy-MM-dd" },
       layout: {
         background: { type: "solid", color: "#0F0F13" },
         textColor: "#A1A1AA",

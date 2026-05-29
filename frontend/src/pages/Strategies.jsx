@@ -98,7 +98,7 @@ export default function Strategies() {
                   <div className="space-y-1">
                     <Label className="overline">Symbol</Label>
                     <Select value={symbol} onValueChange={setSymbol}>
-                      <SelectTrigger data-testid={STRATEGY.symbolInput} className="rounded-none bg-secondary h-9"><SelectValue /></SelectTrigger>
+                      <SelectTrigger data-testid={STRATEGY.symbolSelect} className="rounded-none bg-secondary h-9"><SelectValue /></SelectTrigger>
                       <SelectContent className="bg-card rounded-none">
                         {SYMBOLS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                       </SelectContent>
