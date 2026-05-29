@@ -1,0 +1,71 @@
+{
+  "summary": "First-iteration full-stack test of AlgoTrade India MVP. Backend pytest suite (34 tests across auth/market/portfolio/strategies/brokers/risk/AI) PASSED 100%. Frontend: login + 9/10 routes work end-to-end (Dashboard, Option Chain, Scanners, Strategies, Portfolio, Brokers, Risk, AI Assistant, Settings). Critical UI defect: /charts route throws an uncaught RangeError ('Invalid language tag: en-US@posix') from lightweight-charts and surfaces the webpack runtime-error overlay, blocking the entire Charts page (chart never renders, no order can be placed from Charts). Two minor testability gaps and one minor test-script mismatch documented below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Charts (pages/Charts.jsx)",
+        "issue": "createChart() is invoked without a `localization.locale` option. lightweight-charts then calls `Date.prototype.toLocaleString(navigator.language, ...)` and in this preview/container environment navigator.language resolves to 'en-US@posix' (POSIX locale leaks through). This throws `RangeError: Invalid language tag: en-US@posix` from `defaultTickMarkFormatter`, breaking the entire Charts page. Stack: Date.toLocaleString -> defaultTickMarkFormatter -> HorzScaleBehaviorTime.formatTickmark -> ChartWidget._private__drawImpl.",
+        "selector": "[data-testid=\"chart-container\"]",
+        "priority": "HIGH",
+        "fix_hint": "Pass `localization: { locale: 'en-US', dateFormat: 'yyyy-MM-dd' }` (or any valid BCP-47 tag) inside the options object of `createChart()` in /app/frontend/src/pages/Charts.jsx around line 27. Alternatively provide a custom `timeScale.tickMarkFormatter` that does not rely on toLocaleString."
+      },
+      {
+        "component": "AIAssistantPage (chat input + Send button)",
+        "issue": "AI.input ('ai-chat-input') and AI.sendBtn ('ai-chat-send-btn') data-testid attributes are present on the AIAssistantDrawer but NOT on the main AI Assistant page chat input/Send button (file /app/frontend/src/pages/AIAssistantPage.jsx lines 132-145). Hurts automated coverage of the main chat surface.",
+        "selector": "AIAssistantPage Input + Send Button",
+        "priority": "LOW",
+        "fix_hint": "Add `data-testid={AI.input}` to the Input and `data-testid={AI.sendBtn}` to the Send Button in AIAssistantPage.jsx."
+      },
+      {
+        "component": "Strategies new-strategy dialog",
+        "issue": "`strategy-symbol-input` is attached to a Radix Select trigger (button), not an <input>. The naming `*-input` is misleading and Playwright `.fill()` cannot be used. Either keep it a Select but rename the testid (e.g. `strategy-symbol-select`) or make it an Input + datalist.",
+        "selector": "[data-testid=\"strategy-symbol-input\"]",
+        "priority": "LOW",
+        "fix_hint": "Rename testid to `strategy-symbol-select` and update /app/frontend/src/constants/testIds.js plus test scripts accordingly."
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Global",
+        "issues": [
+          "Dashboard, Option Chain, Brokers (15 brokers grid), Risk, AI Assistant, Portfolio all rendered cleanly with good contrast and a polished Bloomberg-terminal look. No spacing / contrast / overlay issues observed on the working pages."
+        ]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "HIGH: Fix Charts page crash by adding `localization: { locale: 'en-US' }` to createChart() options in /app/frontend/src/pages/Charts.jsx (line 27 area). Re-verify chart renders, timeframe switching works, and Charts-page BUY order can be placed.",
+    "LOW: Add data-testid attributes to chat Input + Send button in AIAssistantPage.jsx so automated tests can drive the main AI chat surface (today only the Drawer is testable).",
+    "LOW: Rename `strategy-symbol-input` testid to `strategy-symbol-select` since it is a Select trigger, not an Input."
+  ],
+  "critical_code_review_comments": [
+    "Charts.jsx: lightweight-charts createChart() must always include a `localization.locale` (BCP-47). Relying on browser default is fragile in any environment where navigator.language is non-standard (POSIX containers, some Linux desktops).",
+    "AIAssistantPage.jsx: missing data-testid on primary chat Input/Send → reduces SDET coverage. Centralized constants (AI.input/sendBtn) already exist but are only wired to the Drawer.",
+    "testIds.js: `strategy-symbol-input` is misleading because it points at a Select trigger.",
+    "Backend code-review-wise everything that the 34 endpoint tests exercise behaves correctly — auth (httpOnly cookies, lower-cased email, brute-force-friendly 401), market data shapes, portfolio order→position propagation, strategy CRUD + backtest, broker connect (api_secret correctly omitted from list response), risk persist, AI chat + signal via Emergent LLM key. No 500s or schema regressions observed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (created)",
+    "/app/test_reports/pytest/pytest_results.xml (generated)",
+    "/app/test_reports/iteration_1.json (this file)"
+  ],
+  "success_rate": {
+    "backend": "100% (34/34 pytest)",
+    "frontend": "~90% (9/10 routes fully working; Charts route broken by lightweight-charts locale crash)"
+  },
+  "test_credentials": "admin@algotrade.in / Admin@1234 (validated). New test users via /api/auth/register also work; emails are lowercased server-side.",
+  "seed_data_creation": "Tests created transient TEST_-prefixed strategy (deleted in same test) and transient TEST_user_<ts>@example.com user accounts (left in DB but isolated by prefix). One RELIANCE BUY order + position persisted from `test_place_order_creates_position`. Zerodha broker connection created and then deleted within the same test.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend test file is /app/backend/tests/backend_test.py — re-run with `pytest /app/backend/tests/backend_test.py -v --junitxml=/app/test_reports/pytest/pytest_results.xml`. Frontend Sidebar nav-link testids are: dashboard, options, charts, scanners, strategies, portfolio, brokers, risk, ai, settings (note `options` not `option-chain`, and `ai` not `ai-assistant`). The Charts page is currently broken — DO NOT navigate to /charts in a Playwright run before main agent fixes the locale bug, because the webpack-dev-server error overlay will then block all subsequent clicks. After the Charts fix, retest: chart renders, timeframe buttons (chart-tf-1m/5m/15m/1h/1d), order-buy-btn / order-sell-btn / order-qty-input.",
+  "rca_of_the_issue": "Charts crash RCA: `lightweight-charts` v4 `defaultTickMarkFormatter` does `new Date(...).toLocaleString(locale, options)` where `locale` defaults to the browser's resolved locale. In this preview container's headless browser, `Intl.DateTimeFormat().resolvedOptions().locale` returns `en-US@posix` (POSIX modifier inherited from the container's LANG env var). The ECMAScript Intl spec rejects `@posix` as an invalid BCP-47 tag, so the call throws RangeError synchronously inside the chart render pass, causing React to unmount the page and webpack-dev-server to show its 'Uncaught runtime errors' overlay. Reproduction: log in → click sidebar 'Charts'. Mitigation: in /app/frontend/src/pages/Charts.jsx pass `localization: { locale: 'en-US' }` to createChart(). After applying this fix the chart should render normally and the rest of the Charts page (symbol select, timeframe switcher, quick BUY/SELL order panel) becomes testable."
+}

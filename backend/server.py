@@ -1,89 +1,110 @@
-from fastapi import FastAPI, APIRouter
+"""Main FastAPI entry — Algo Trading Platform."""
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
+load_dotenv()
+
 import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
 from datetime import datetime, timezone
+from fastapi import FastAPI
+from starlette.middleware.cors import CORSMiddleware
+
+from database import get_db, hash_password, verify_password
+from auth import router as auth_router
+from market_data import router as market_router
+from portfolio import router as portfolio_router
+from strategies import router as strategies_router
+from brokers import router as brokers_router
+from risk import router as risk_router
+from ai_assistant import router as ai_router
 
 
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
-
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger("algotrade")
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+app = FastAPI(title="AlgoTrade India - Trading Terminal API", version="1.0.0")
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
-app.include_router(api_router)
+# CORS — credentials require explicit origin (not wildcard)
+frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+allowed_origins = [frontend_url]
+if frontend_url != "http://localhost:3000":
+    allowed_origins.append("http://localhost:3000")
 
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+app.include_router(auth_router)
+app.include_router(market_router)
+app.include_router(portfolio_router)
+app.include_router(strategies_router)
+app.include_router(brokers_router)
+app.include_router(risk_router)
+app.include_router(ai_router)
+
+
+@app.get("/api")
+async def root():
+    return {
+        "name": "AlgoTrade India API",
+        "status": "running",
+        "time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
+async def seed_admin():
+    db = get_db()
+    email = os.environ.get("ADMIN_EMAIL", "admin@algotrade.in").lower()
+    password = os.environ.get("ADMIN_PASSWORD", "Admin@1234")
+    existing = await db.users.find_one({"email": email})
+    if not existing:
+        await db.users.insert_one({
+            "email": email,
+            "password_hash": hash_password(password),
+            "name": "Administrator",
+            "role": "admin",
+            "created_at": datetime.now(timezone.utc),
+        })
+        logger.info(f"Seeded admin user: {email}")
+    elif not verify_password(password, existing["password_hash"]):
+        await db.users.update_one(
+            {"email": email},
+            {"$set": {"password_hash": hash_password(password)}}
+        )
+        logger.info(f"Updated admin password for: {email}")
+
+
+async def create_indexes():
+    db = get_db()
+    await db.users.create_index("email", unique=True)
+    await db.login_attempts.create_index("identifier")
+    await db.positions.create_index([("user_id", 1), ("status", 1)])
+    await db.orders.create_index([("user_id", 1), ("placed_at", -1)])
+    await db.strategies.create_index([("user_id", 1)])
+    await db.brokers.create_index([("user_id", 1), ("broker_id", 1)], unique=True)
+    await db.ai_messages.create_index([("user_id", 1), ("session_id", 1)])
+
+
+@app.on_event("startup")
+async def on_startup():
+    await create_indexes()
+    await seed_admin()
+
 
 @app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+async def on_shutdown():
+    pass
