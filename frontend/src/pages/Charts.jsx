@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { createChart, CandlestickSeries, HistogramSeries } from "lightweight-charts";
 import api from "@/lib/api";
+import useLiveTicks from "@/hooks/useLiveTicks";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { formatNum, formatPct, signClass } from "@/lib/format";
 import { CHART, ORDER } from "@/constants/testIds";
 import { toast } from "sonner";
@@ -14,12 +17,21 @@ const TIMEFRAMES = ["1m", "5m", "15m", "1h", "1d"];
 export default function Charts() {
   const [symbol, setSymbol] = useState("NIFTY");
   const [timeframe, setTimeframe] = useState("5m");
-  const [quote, setQuote] = useState(null);
+  const [restQuote, setRestQuote] = useState(null);
   const [orderQty, setOrderQty] = useState(1);
+  const [liveOrder, setLiveOrder] = useState(false);
+  const [productType, setProductType] = useState("MIS");
+  const [orderType, setOrderType] = useState("MARKET");
+  const [limitPrice, setLimitPrice] = useState("");
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const candleSeriesRef = useRef(null);
   const volSeriesRef = useRef(null);
+
+  // Live WS tick for current symbol
+  const wsSymbols = useMemo(() => [symbol], [symbol]);
+  const { ticks } = useLiveTicks(wsSymbols);
+  const quote = ticks[symbol] || restQuote;
 
   // create chart once
   useEffect(() => {
@@ -71,7 +83,7 @@ export default function Charts() {
           api.get(`/market/quote/${symbol}`),
         ]);
         if (!on) return;
-        setQuote(q.data);
+        setRestQuote(q.data);
         // Dedupe + sort + numeric coerce — Fyers can return partial/duplicate timestamps
         const seen = new Set();
         const rawCandles = (c.data.candles || [])
@@ -103,16 +115,25 @@ export default function Charts() {
       } catch (_) {}
     };
     load();
-    const t = setInterval(load, 6000);
+    const t = setInterval(load, 15000);  // slower polling — WS provides realtime LTP
     return () => { on = false; clearInterval(t); };
   }, [symbol, timeframe]);
 
   const placeOrder = async (side) => {
     try {
-      await api.post("/portfolio/order", { symbol, side, qty: orderQty, order_type: "MARKET", product: "MIS" });
-      toast.success(`${side} ${orderQty} ${symbol} executed`);
+      const body = {
+        symbol,
+        side,
+        qty: orderQty,
+        order_type: orderType,
+        product: productType,
+        live: liveOrder,
+      };
+      if (orderType === "LIMIT") body.price = parseFloat(limitPrice) || 0;
+      const { data } = await api.post("/portfolio/order", body);
+      toast.success(`${liveOrder ? "LIVE" : "SIM"} ${side} ${orderQty} ${symbol} @ ₹${data.fill_price}`);
     } catch (e) {
-      toast.error("Order failed");
+      toast.error(e.response?.data?.detail || "Order failed");
     }
   };
 
@@ -187,6 +208,49 @@ export default function Charts() {
             <span className="overline">{symbol}</span>
           </div>
           <div className="p-3 space-y-3">
+            <div className="flex items-center justify-between border border-border p-2 bg-secondary/40">
+              <div>
+                <Label htmlFor="live-toggle" className="text-[12px] font-semibold cursor-pointer">
+                  Live Trading (Fyers)
+                </Label>
+                <div className={`text-[10px] mt-0.5 ${liveOrder ? "text-bearish" : "text-muted-foreground"}`}>
+                  {liveOrder ? "REAL MONEY — order will hit broker" : "Paper mode — simulated fill"}
+                </div>
+              </div>
+              <Switch
+                id="live-toggle"
+                data-testid="order-live-toggle"
+                checked={liveOrder}
+                onCheckedChange={setLiveOrder}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <div className="overline mb-1">Type</div>
+                <Select value={orderType} onValueChange={setOrderType}>
+                  <SelectTrigger className="bg-secondary border-border rounded-none h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-card rounded-none">
+                    <SelectItem value="MARKET">MARKET</SelectItem>
+                    <SelectItem value="LIMIT">LIMIT</SelectItem>
+                    <SelectItem value="SL">SL</SelectItem>
+                    <SelectItem value="SL-M">SL-M</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <div className="overline mb-1">Product</div>
+                <Select value={productType} onValueChange={setProductType}>
+                  <SelectTrigger className="bg-secondary border-border rounded-none h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-card rounded-none">
+                    <SelectItem value="MIS">MIS</SelectItem>
+                    <SelectItem value="CNC">CNC</SelectItem>
+                    <SelectItem value="NRML">NRML</SelectItem>
+                    <SelectItem value="BO">BO</SelectItem>
+                    <SelectItem value="CO">CO</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
             <div>
               <div className="overline mb-1">Quantity</div>
               <Input
@@ -198,6 +262,19 @@ export default function Charts() {
                 className="bg-secondary border-border rounded-none h-9 num"
               />
             </div>
+            {orderType === "LIMIT" && (
+              <div>
+                <div className="overline mb-1">Limit Price</div>
+                <Input
+                  type="number"
+                  step="0.05"
+                  value={limitPrice}
+                  onChange={(e) => setLimitPrice(e.target.value)}
+                  placeholder={quote ? quote.ltp.toString() : ""}
+                  className="bg-secondary border-border rounded-none h-9 num"
+                />
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Button
                 data-testid={ORDER.buyBtn}
@@ -222,15 +299,17 @@ export default function Charts() {
                 {quote && Array.from({ length: 5 }).map((_, i) => {
                   const bidQty = Math.floor(800 - i * 120 + Math.random() * 200);
                   const askQty = Math.floor(700 - i * 100 + Math.random() * 200);
+                  const bidPrice = (quote.bid ?? quote.ltp - 0.05) - i * 0.5;
+                  const askPrice = (quote.ask ?? quote.ltp + 0.05) + i * 0.5;
                   return (
                     <div key={i} className="contents">
                       <div className="flex justify-between border border-border/60 px-1.5 py-0.5 num">
-                        <span className="text-bullish">{formatNum(quote.bid - i * 0.5)}</span>
+                        <span className="text-bullish">{formatNum(bidPrice)}</span>
                         <span className="text-muted-foreground">{bidQty}</span>
                       </div>
                       <div className="flex justify-between border border-border/60 px-1.5 py-0.5 num">
                         <span className="text-muted-foreground">{askQty}</span>
-                        <span className="text-bearish">{formatNum(quote.ask + i * 0.5)}</span>
+                        <span className="text-bearish">{formatNum(askPrice)}</span>
                       </div>
                     </div>
                   );

@@ -18,6 +18,7 @@ export default function Strategies() {
   const [strategies, setStrategies] = useState([]);
   const [backtest, setBacktest] = useState(null);
   const [open, setOpen] = useState(false);
+  const [lookbackDays, setLookbackDays] = useState(60);
 
   // form state
   const [name, setName] = useState("");
@@ -64,11 +65,14 @@ export default function Strategies() {
   };
 
   const runBacktest = async (id) => {
-    toast.loading("Running backtest…", { id: "bt" });
+    toast.loading("Running real backtest on Fyers historical data…", { id: "bt" });
     try {
-      const { data } = await api.post(`/strategies/${id}/backtest`);
+      const { data } = await api.post(`/strategies/${id}/backtest`, null, { params: { lookback_days: lookbackDays } });
       setBacktest(data);
-      toast.success("Backtest complete", { id: "bt" });
+      toast.success(
+        `Backtest complete · ${data.total_trades} trades · ${data.source || "SIM"} data`,
+        { id: "bt" }
+      );
     } catch (e) {
       toast.error("Backtest failed", { id: "bt" });
     }
@@ -79,12 +83,25 @@ export default function Strategies() {
       <div className="panel">
         <div className="panel-header">
           <span className="text-[13px] font-semibold">Algo Strategies</span>
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button data-testid={STRATEGY.newBtn} size="sm" className="rounded-none h-7 bg-primary hover:bg-primary/90">
-                <Plus size={14} className="mr-1" /> New Strategy
-              </Button>
-            </DialogTrigger>
+          <div className="flex items-center gap-2">
+            <Label className="overline text-[10px]">Lookback</Label>
+            <Select value={String(lookbackDays)} onValueChange={(v) => setLookbackDays(parseInt(v, 10))}>
+              <SelectTrigger className="rounded-none bg-secondary h-7 w-24 text-[11px]"><SelectValue /></SelectTrigger>
+              <SelectContent className="bg-card rounded-none">
+                <SelectItem value="14">14 days</SelectItem>
+                <SelectItem value="30">30 days</SelectItem>
+                <SelectItem value="60">60 days</SelectItem>
+                <SelectItem value="90">90 days</SelectItem>
+                <SelectItem value="180">180 days</SelectItem>
+                <SelectItem value="365">1 year</SelectItem>
+              </SelectContent>
+            </Select>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button data-testid={STRATEGY.newBtn} size="sm" className="rounded-none h-7 bg-primary hover:bg-primary/90">
+                  <Plus size={14} className="mr-1" /> New Strategy
+                </Button>
+              </DialogTrigger>
             <DialogContent className="bg-card border-border rounded-none max-w-md">
               <DialogHeader>
                 <DialogTitle className="text-base font-semibold">Create Strategy</DialogTitle>
@@ -143,7 +160,8 @@ export default function Strategies() {
                 </DialogFooter>
               </form>
             </DialogContent>
-          </Dialog>
+            </Dialog>
+          </div>
         </div>
 
         {strategies.length === 0 ? (
@@ -217,13 +235,26 @@ export default function Strategies() {
       {backtest && (
         <div className="panel">
           <div className="panel-header">
-            <span className="text-[13px] font-semibold">Backtest Result</span>
-            <span className="overline">{backtest.total_trades} trades</span>
+            <span className="text-[13px] font-semibold">
+              Backtest Result · {backtest.candles_used || 0} bars · {backtest.lookback_days || lookbackDays}d
+            </span>
+            <div className="flex items-center gap-2">
+              <span className={`text-[10px] px-1.5 py-0.5 border ${backtest.source === "LIVE" ? "border-bullish text-bullish" : "border-[hsl(var(--ai-accent))] text-[hsl(var(--ai-accent))]"}`}>
+                {backtest.source || "SIM"} DATA
+              </span>
+              <span className="overline">{backtest.total_trades} trades</span>
+            </div>
           </div>
-          <div className="p-3 grid grid-cols-2 md:grid-cols-6 gap-2 text-[12px]">
+          <div className="p-3 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2 text-[12px]">
             <div className="border border-border p-2">
               <div className="overline">Total P&L</div>
               <div className={`num font-bold text-base ${signClass(backtest.total_pnl)}`}>{formatINR(backtest.total_pnl)}</div>
+            </div>
+            <div className="border border-border p-2">
+              <div className="overline">Return</div>
+              <div className={`num font-bold text-base ${signClass(backtest.total_return_pct)}`}>
+                {backtest.total_return_pct !== undefined ? `${backtest.total_return_pct}%` : "—"}
+              </div>
             </div>
             <div className="border border-border p-2">
               <div className="overline">Win Rate</div>
@@ -238,24 +269,70 @@ export default function Strategies() {
               <div className="num font-bold text-base">{backtest.profit_factor}</div>
             </div>
             <div className="border border-border p-2">
+              <div className="overline">Sharpe</div>
+              <div className="num font-bold text-base">{backtest.sharpe ?? "—"}</div>
+            </div>
+            <div className="border border-border p-2">
               <div className="overline">Max DD</div>
               <div className="num font-bold text-base text-bearish">-{backtest.max_drawdown_pct}%</div>
             </div>
             <div className="border border-border p-2">
-              <div className="overline">Ending Capital</div>
-              <div className="num font-bold text-base">{formatINR(backtest.ending_capital)}</div>
+              <div className="overline">Avg Hold</div>
+              <div className="num font-bold text-base">{backtest.avg_bars_held ?? "—"}b</div>
             </div>
           </div>
           <div className="px-3 pb-3" style={{ height: 220 }}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={backtest.equity_curve}>
                 <XAxis dataKey="time" hide />
-                <YAxis tick={{ fill: "#A1A1AA", fontSize: 11 }} stroke="#27272A" />
-                <Tooltip contentStyle={{ background: "#0F0F13", border: "1px solid #27272A", borderRadius: 0 }} />
+                <YAxis tick={{ fill: "#A1A1AA", fontSize: 11 }} stroke="#27272A" domain={["dataMin", "dataMax"]} />
+                <Tooltip
+                  contentStyle={{ background: "#0F0F13", border: "1px solid #27272A", borderRadius: 0 }}
+                  formatter={(v) => [formatINR(v), "Equity"]}
+                  labelFormatter={(t) => new Date(t * 1000).toLocaleString()}
+                />
                 <Line type="monotone" dataKey="value" stroke="#3B82F6" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
+          {backtest.trades && backtest.trades.length > 0 && (
+            <div className="border-t border-border max-h-[280px] overflow-auto scrollbar-thin">
+              <table className="w-full text-[11px]">
+                <thead className="sticky top-0 bg-card border-b border-border">
+                  <tr className="text-left">
+                    <th className="overline px-3 py-2">#</th>
+                    <th className="overline px-3 py-2">Entry</th>
+                    <th className="overline px-3 py-2">Exit</th>
+                    <th className="overline px-3 py-2 text-right">In</th>
+                    <th className="overline px-3 py-2 text-right">Out</th>
+                    <th className="overline px-3 py-2 text-right">Bars</th>
+                    <th className="overline px-3 py-2">Reason</th>
+                    <th className="overline px-3 py-2 text-right">Ret %</th>
+                    <th className="overline px-3 py-2 text-right">P&L</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backtest.trades.map((t, i) => (
+                    <tr key={i} className="border-b border-border/40 hover:bg-secondary/40">
+                      <td className="px-3 py-1 text-muted-foreground num">#{i + 1}</td>
+                      <td className="px-3 py-1 num text-muted-foreground">{new Date(t.entry_time * 1000).toLocaleDateString()}</td>
+                      <td className="px-3 py-1 num text-muted-foreground">{new Date(t.exit_time * 1000).toLocaleDateString()}</td>
+                      <td className="px-3 py-1 text-right num">{t.entry}</td>
+                      <td className="px-3 py-1 text-right num">{t.exit}</td>
+                      <td className="px-3 py-1 text-right num text-muted-foreground">{t.bars_held}</td>
+                      <td className="px-3 py-1">
+                        <span className={`text-[10px] px-1.5 py-0.5 border ${t.exit_reason === "TARGET" ? "border-bullish text-bullish" : t.exit_reason === "STOPLOSS" ? "border-bearish text-bearish" : "border-border text-muted-foreground"}`}>
+                          {t.exit_reason}
+                        </span>
+                      </td>
+                      <td className={`px-3 py-1 text-right num ${signClass(t.return_pct)}`}>{t.return_pct > 0 ? "+" : ""}{t.return_pct}%</td>
+                      <td className={`px-3 py-1 text-right num font-semibold ${signClass(t.pnl)}`}>{formatINR(t.pnl)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

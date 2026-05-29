@@ -1,4 +1,7 @@
-"""Portfolio router — positions, holdings, orders, trade journal."""
+"""Portfolio router — positions, holdings, orders, trade journal.
+
+Supports both simulated orders (default) and LIVE orders via Fyers when token is connected.
+"""
 import uuid
 import random
 from datetime import datetime, timezone
@@ -8,6 +11,7 @@ from typing import Literal, Optional
 
 from database import get_db, get_current_user
 import market_provider
+import fyers_orders
 
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
@@ -18,8 +22,12 @@ class OrderRequest(BaseModel):
     qty: int = Field(gt=0)
     order_type: Literal["MARKET", "LIMIT", "SL", "SL-M"] = "MARKET"
     price: Optional[float] = None
-    product: Literal["MIS", "CNC", "NRML"] = "MIS"
+    stop_price: Optional[float] = None
+    product: Literal["MIS", "CNC", "NRML", "BO", "CO"] = "MIS"
     strategy: Optional[str] = None
+    live: bool = False           # if True and Fyers connected, send to broker
+    target_price: Optional[float] = None  # for bracket orders
+    stoploss_price: Optional[float] = None
 
 
 @router.get("/summary")
@@ -106,8 +114,38 @@ async def place_order(order: OrderRequest, user: dict = Depends(get_current_user
     q = await market_provider.get_quote(order.symbol)
     if q is None:
         raise HTTPException(status_code=404, detail="Symbol not tradeable")
-    fill_price = order.price if order.order_type == "LIMIT" and order.price else q["ltp"]
-    fill_price *= (1 + random.uniform(-0.0005, 0.0005))  # slippage
+
+    fyers_response = None
+    is_live = False
+
+    # Live broker route
+    if order.live:
+        live_available = await fyers_orders.is_live_available()
+        if not live_available:
+            raise HTTPException(
+                status_code=400,
+                detail="Live trading requires Fyers connection. Connect via /fyers page first.",
+            )
+        ok, res = await fyers_orders.place_live_order(
+            symbol=order.symbol,
+            side=order.side,
+            qty=order.qty,
+            order_type=order.order_type,
+            product=order.product,
+            limit_price=order.price or 0,
+            stop_price=order.stop_price or 0,
+            target=order.target_price or 0,
+            stoploss=order.stoploss_price or 0,
+        )
+        if not ok:
+            raise HTTPException(status_code=400, detail=f"Broker rejected order: {res.get('error')}")
+        fyers_response = res
+        is_live = True
+        fill_price = order.price if order.order_type == "LIMIT" and order.price else q["ltp"]
+    else:
+        fill_price = order.price if order.order_type == "LIMIT" and order.price else q["ltp"]
+        fill_price *= (1 + random.uniform(-0.0005, 0.0005))  # slippage
+
     fill_price = round(fill_price, 2)
     order_doc = {
         "id": str(uuid.uuid4()),
@@ -120,11 +158,13 @@ async def place_order(order: OrderRequest, user: dict = Depends(get_current_user
         "fill_price": fill_price,
         "status": "COMPLETE",
         "strategy": order.strategy,
+        "is_live": is_live,
+        "fyers_order_id": fyers_response.get("fyers_order_id") if fyers_response else None,
         "placed_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.orders.insert_one(order_doc.copy())
 
-    # upsert position
+    # upsert position (track in our DB for both live and sim — gives unified UI)
     existing = await db.positions.find_one({
         "user_id": user["id"], "symbol": order.symbol.upper(), "status": "OPEN"
     })
@@ -163,12 +203,30 @@ async def place_order(order: OrderRequest, user: dict = Depends(get_current_user
             "product": order.product,
             "status": "OPEN",
             "strategy": order.strategy,
+            "is_live": is_live,
             "opened_at": datetime.now(timezone.utc).isoformat(),
         }
         await db.positions.insert_one(position.copy())
 
     order_doc.pop("user_id", None)
     return order_doc
+
+
+@router.get("/live-positions")
+async def live_positions(user: dict = Depends(get_current_user)):
+    """Pull positions directly from Fyers (if connected)."""
+    if not await fyers_orders.is_live_available():
+        return {"connected": False, "positions": []}
+    pos = await fyers_orders.get_fyers_positions()
+    return {"connected": True, "positions": pos or []}
+
+
+@router.get("/live-funds")
+async def live_funds(user: dict = Depends(get_current_user)):
+    if not await fyers_orders.is_live_available():
+        return {"connected": False, "funds": None}
+    funds = await fyers_orders.get_fyers_funds()
+    return {"connected": True, "funds": funds}
 
 
 @router.get("/orders")

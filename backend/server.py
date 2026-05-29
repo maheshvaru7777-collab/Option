@@ -17,6 +17,7 @@ from brokers import router as brokers_router
 from risk import router as risk_router
 from ai_assistant import router as ai_router
 from fyers_routes import router as fyers_router
+from ws_routes import router as ws_router
 
 
 logging.basicConfig(
@@ -52,6 +53,7 @@ app.include_router(brokers_router)
 app.include_router(risk_router)
 app.include_router(ai_router)
 app.include_router(fyers_router)
+app.include_router(ws_router)
 
 
 @app.get("/api")
@@ -109,4 +111,8 @@ async def on_startup():
 
 @app.on_event("shutdown")
 async def on_shutdown():
-    pass
+    try:
+        from fyers_ws import tick_hub
+        tick_hub.shutdown()
+    except Exception:
+        pass
