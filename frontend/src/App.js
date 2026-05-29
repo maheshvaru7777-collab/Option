@@ -14,6 +14,7 @@ import Portfolio from "@/pages/Portfolio";
 import Brokers from "@/pages/Brokers";
 import Risk from "@/pages/Risk";
 import AIAssistantPage from "@/pages/AIAssistantPage";
+import FyersPage from "@/pages/FyersPage";
 import Settings from "@/pages/Settings";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -42,6 +43,7 @@ export default function App() {
               <Route path="brokers" element={<Brokers />} />
               <Route path="risk" element={<Risk />} />
               <Route path="ai" element={<AIAssistantPage />} />
+              <Route path="fyers" element={<FyersPage />} />
               <Route path="settings" element={<Settings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

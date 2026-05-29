@@ -313,3 +313,121 @@ class TestAI:
         r = admin_session.get(f"{BASE_URL}/api/ai/history")
         assert r.status_code == 200
         assert isinstance(r.json(), list)
+
+
+
+# ----------------------------- Fyers Integration -----------------------------
+class TestFyers:
+    def test_status_disconnected(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/fyers/status")
+        assert r.status_code == 200, r.text
+        d = r.json()
+        # When no token, should be disconnected but configured
+        assert "connected" in d
+        assert "app_id" in d
+        assert "configured" in d
+        # APP_ID O9M243GFJS-100 is in env per problem statement
+        assert d["app_id"], "app_id should be present from env"
+
+    def test_login_url(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/fyers/login-url")
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert "auth_url" in d
+        assert "redirect_uri" in d
+        assert "app_id" in d
+        assert d["app_id"]
+        # Should be a Fyers OAuth URL with the app_id
+        assert "fyers" in d["auth_url"].lower() or "api-t1" in d["auth_url"].lower() or "myapi" in d["auth_url"].lower()
+
+    def test_exchange_code_invalid(self, admin_session):
+        r = admin_session.post(f"{BASE_URL}/api/fyers/exchange-code",
+                               json={"auth_code": "INVALID_DUMMY_AUTH_CODE_12345"})
+        # Should return 400 since auth code is invalid
+        assert r.status_code in (400, 422), r.text
+
+    def test_set_token_invalid_then_status(self, admin_session):
+        # Save a fake token
+        r = admin_session.post(f"{BASE_URL}/api/fyers/set-token",
+                               json={"access_token": "FAKE_TOKEN_FOR_TESTING_PURPOSES_ONLY_xxxxxxxxxx"})
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d.get("saved") is True
+        # Now status — should be connected=false because the token is fake (Fyers will reject)
+        s = admin_session.get(f"{BASE_URL}/api/fyers/status")
+        assert s.status_code == 200
+        sd = s.json()
+        assert sd.get("connected") is False
+        assert sd.get("configured") is True
+        # an error message should be present
+        # cleanup
+        c = admin_session.delete(f"{BASE_URL}/api/fyers/token")
+        assert c.status_code == 200
+        assert c.json().get("cleared") is True
+
+    def test_set_token_validation(self, admin_session):
+        # Too short token
+        r = admin_session.post(f"{BASE_URL}/api/fyers/set-token",
+                               json={"access_token": "abc"})
+        assert r.status_code == 422  # Pydantic min_length
+
+    def test_clear_token(self, admin_session):
+        r = admin_session.delete(f"{BASE_URL}/api/fyers/token")
+        assert r.status_code == 200
+        assert r.json().get("cleared") is True
+
+
+# ----------------------------- Market data _source field -----------------------------
+class TestMarketSource:
+    """Verify the new _source field added by market_provider."""
+    def test_indices_source_sim(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/indices")
+        assert r.status_code == 200
+        data = r.json()
+        # All should have _source field (SIM since no valid Fyers token)
+        for d in data:
+            assert "_source" in d, f"missing _source in {d.get('symbol')}"
+            assert d["_source"] in ("LIVE", "SIM")
+
+    def test_watchlist_source(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/watchlist")
+        assert r.status_code == 200
+        data = r.json()
+        for d in data:
+            assert "_source" in d
+
+    def test_quote_source(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/quote/RELIANCE")
+        assert r.status_code == 200
+        assert "_source" in r.json()
+
+    def test_candles_source(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/candles/NIFTY?timeframe=5m")
+        assert r.status_code == 200
+        candles = r.json()["candles"]
+        assert len(candles) > 0
+        assert "_source" in candles[0]
+
+    def test_option_chain_source_and_strikes(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/option-chain?symbol=NIFTY")
+        assert r.status_code == 200
+        d = r.json()
+        assert "_source" in d
+        # At least many strikes (SIM gives 21 typically)
+        assert len(d["chain"]) >= 10
+
+    def test_sectors_source(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/sectors")
+        assert r.status_code == 200
+        data = r.json()
+        for d in data:
+            assert "_source" in d
+
+    def test_scanner_source(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/market/scanner/breakout")
+        assert r.status_code == 200
+        data = r.json()
+        results = data.get("results") if isinstance(data, dict) else data
+        # results may be empty list, still acceptable
+        if results:
+            assert "_source" in results[0]

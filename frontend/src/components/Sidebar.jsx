@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import {
   ChartLine, Sparkle, Target, ListMagnifyingGlass, Pulse,
-  Wallet, ShieldCheck, Plugs, GearSix, Robot
+  Wallet, ShieldCheck, Plugs, GearSix, Robot, Broadcast
 } from "@phosphor-icons/react";
 import { NAV } from "@/constants/testIds";
 
@@ -13,6 +13,7 @@ const links = [
   { key: "strategies", to: "/strategies", label: "Strategies", Icon: Sparkle },
   { key: "portfolio", to: "/portfolio", label: "Portfolio", Icon: Wallet },
   { key: "brokers", to: "/brokers", label: "Brokers", Icon: Plugs },
+  { key: "fyers", to: "/fyers", label: "Fyers Live", Icon: Broadcast },
   { key: "risk", to: "/risk", label: "Risk", Icon: ShieldCheck },
   { key: "ai", to: "/ai", label: "AI Assistant", Icon: Robot },
   { key: "settings", to: "/settings", label: "Settings", Icon: GearSix },

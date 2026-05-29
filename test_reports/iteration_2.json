@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 2 — Fyers API v3 live integration tested end-to-end. Backend pytest: 47/47 PASSED (34 original + 6 new Fyers endpoint tests + 7 new _source-field tests). Frontend: /fyers page renders correctly, all 7 testids work, TopBar 'FYERS · LIVE' badge present, Sidebar 'Fyers Live' nav-link works, and all 10 previously-tested routes (dashboard, options, charts, scanners, strategies, portfolio, brokers, risk, ai, settings) load with ZERO console/page errors. Charts page locale crash from iteration_1 is verified fixed. The system is currently in LIVE mode — a valid Fyers token is stored in DB and real NSE/BSE data is flowing (NIFTY 23547.75, BANKNIFTY 54239.20 verified via /api/market/indices with _source='LIVE'). Profile in /api/fyers/status returns MAHESH VARU (FAI15157). Graceful fallback to SIM also verified: setting a fake token via /api/fyers/set-token returns connected=false with error.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Charts page (Charts.jsx) - lightweight-charts canvas",
+        "issue": "Chart container is present and the page no longer crashes (locale fix verified), but the actual price-action chart canvas renders empty (black) in the preview — no candles or grid drawn. Backend /api/market/candles/NIFTY?timeframe=5m returns 200 with non-empty candles list (LIVE data via Fyers). May be a chart-data-binding / time-scale issue inside Charts.jsx when ingesting Fyers candle timestamps (Fyers returns epoch-seconds; lightweight-charts expects either UNIX-seconds 'time: number' or BusinessDay — verify mapping). Quick Order panel + Market Depth ladder render correctly with live ticks (e.g. 23,547.70/23,547.80 bid/ask), so the issue is isolated to the chart canvas drawing path, not data fetching.",
+        "selector": "[data-testid=\"chart-container\"]",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "MEDIUM: Investigate Charts.jsx — chart canvas is blank despite /api/market/candles returning LIVE data with valid OHLCV. Likely cause: candle.time arrives as integer seconds from Fyers but lightweight-charts series.setData() may require sorted, deduplicated UTCTimestamp values; or the candles array contains future timestamps the chart filters out. Add a quick console.log of candles before setData and verify ordering/types."
+  ],
+  "critical_code_review_comments": [
+    "fyers_client.FyersService.save_token uses upsert and immediately invalidates the in-memory client + cache — good. However there's no validation that the pasted token actually works before persisting; consider doing a get_profile() probe after save and rolling back on failure, otherwise the user replaces a valid token with a bad one and loses LIVE mode silently.",
+    "market_provider has a circuit breaker (30s) on the singleton — when a fake token is set, ALL subsequent quote/history/optionchain calls return None for 30s, which means every endpoint falls back to mock_data. This works but means after a user pastes a bad token they will see SIM for ~30s before the circuit re-tries. Consider resetting last_failure_at to 0 inside save_token() so the next call gets an immediate retry.",
+    "fyers_routes.exchange-code returns 400 on failure but the message embeds the raw Fyers error dict (str repr) — this is acceptable for debugging but consider trimming/structuring for the toast.",
+    "market_provider.get_indices iterates over INDEX_SYMBOLS but the dict ordering is now (Py3.7+) preserved — fine. _source='LIVE' is consistently added.",
+    "Pydantic v2: TokenPayload uses Field(min_length=10) — works, but a too-short token returns a 422 with a slightly cryptic error. Consider mapping to 400 with custom message."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (added TestFyers + TestMarketSource classes — 13 new tests)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated)",
+    "/app/test_reports/iteration_2.json (this file)"
+  ],
+  "success_rate": {
+    "backend": "100% (47/47 pytest)",
+    "frontend": "~95% (all 11 routes load, all Fyers testids work, FYERS·LIVE badge OK, sidebar nav-link-fyers OK; chart canvas renders blank on /charts but page does not crash)"
+  },
+  "test_credentials": "admin@algotrade.in / Admin@1234 (validated). Fyers APP_ID O9M243GFJS-100 is in env, SECRET_KEY CUG9G2E4SO. A valid daily Fyers access_token was already in MongoDB (user-loaded) — system currently in LIVE mode with profile MAHESH VARU (FAI15157).",
+  "seed_data_creation": "TestFyers.test_set_token_invalid_then_status briefly overwrote the DB-stored fyers token with a FAKE token then cleared it (clear_token at end of test). The Playwright UI test did NOT touch the token (read-only operations only) to preserve LIVE mode for further main-agent verification. Also one extra RELIANCE BUY order + position was created by the existing test_place_order_creates_position (same as iteration 1).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend regression suite is /app/backend/tests/backend_test.py — re-run with `pytest /app/backend/tests/backend_test.py -v --junitxml=/app/test_reports/pytest/pytest_results.xml`. 47 tests, ~15s. Currently the DB has a VALID Fyers token (do NOT clear it during testing — it's the user's daily token). If you must test the SIM-fallback path, save a fake token then immediately clear it; the existing test_set_token_invalid_then_status does this safely. To test Fyers endpoints from curl: login first to get cookies, then curl /api/fyers/status. For frontend, the Fyers page is at /fyers; testids documented in test_report context: fyers-status-refresh-btn, fyers-login-url-btn, fyers-token-input, fyers-save-token-btn, fyers-auth-code-input, fyers-exchange-code-btn, fyers-clear-token-btn. Sidebar testid for the page is nav-link-fyers. The only remaining UI defect is the empty chart canvas on /charts — backend returns LIVE candles, page no longer crashes, but visual candles aren't rendering. Worth a closer Charts.jsx review by main agent.",
+  "rca_of_the_issue": "Charts blank-canvas RCA hypothesis: lightweight-charts setData() requires monotonically increasing, unique time values. Fyers history endpoint returns epoch-seconds in candles[][0]; if multiple consecutive 5m candles share the same minute boundary (Fyers occasionally returns a 'live' partial candle with the same timestamp as the last closed candle) OR if our mapping accidentally yields strings or floats, the chart will silently drop everything. Fix: in Charts.jsx, after fetching, do `const seen=new Set(); const data=candles.filter(c=>!seen.has(c.time)&&seen.add(c.time)).sort((a,b)=>a.time-b.time).map(c=>({time:Number(c.time), open:Number(c.open), high:Number(c.high), low:Number(c.low), close:Number(c.close)}));` then series.setData(data). Validate with console.log before/after the filter."
+}

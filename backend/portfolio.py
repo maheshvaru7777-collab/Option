@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from typing import Literal, Optional
 
 from database import get_db, get_current_user
-import mock_data
+import market_provider
 
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
@@ -32,7 +32,7 @@ async def summary(user: dict = Depends(get_current_user)):
     realized_pnl = sum(p.get("realized_pnl", 0) for p in closed)
     unrealized_pnl = 0.0
     for p in positions:
-        q = mock_data.get_quote(p["symbol"]) or {"ltp": p["avg_price"]}
+        q = await market_provider.get_quote(p["symbol"]) or {"ltp": p["avg_price"]}
         side = 1 if p["side"] == "BUY" else -1
         unrealized_pnl += (q["ltp"] - p["avg_price"]) * p["qty"] * side
     return {
@@ -55,7 +55,7 @@ async def positions(user: dict = Depends(get_current_user)):
     # decorate with live LTP & unrealized
     out = []
     for p in docs:
-        q = mock_data.get_quote(p["symbol"]) or {"ltp": p["avg_price"], "change_pct": 0}
+        q = await market_provider.get_quote(p["symbol"]) or {"ltp": p["avg_price"], "change_pct": 0}
         side = 1 if p["side"] == "BUY" else -1
         unrealized = (q["ltp"] - p["avg_price"]) * p["qty"] * side
         out.append({
@@ -86,7 +86,7 @@ async def holdings(user: dict = Depends(get_current_user)):
         docs = [{k: v for k, v in h.items() if k != "user_id"} for h in sample]
     out = []
     for h in docs:
-        q = mock_data.get_quote(h["symbol"]) or {"ltp": h["avg_price"]}
+        q = await market_provider.get_quote(h["symbol"]) or {"ltp": h["avg_price"]}
         invested = h["qty"] * h["avg_price"]
         current = h["qty"] * q["ltp"]
         out.append({
@@ -103,7 +103,7 @@ async def holdings(user: dict = Depends(get_current_user)):
 @router.post("/order")
 async def place_order(order: OrderRequest, user: dict = Depends(get_current_user)):
     db = get_db()
-    q = mock_data.get_quote(order.symbol)
+    q = await market_provider.get_quote(order.symbol)
     if q is None:
         raise HTTPException(status_code=404, detail="Symbol not tradeable")
     fill_price = order.price if order.order_type == "LIMIT" and order.price else q["ltp"]

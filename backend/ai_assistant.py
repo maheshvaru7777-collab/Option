@@ -9,7 +9,7 @@ from typing import Optional
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 from database import get_db, get_current_user
-import mock_data
+import market_provider
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -52,11 +52,11 @@ async def chat(payload: ChatRequest, user: dict = Depends(get_current_user)):
     # Build context
     context_block = ""
     if payload.include_market_context:
-        indices = mock_data.get_indices()
+        indices = await market_provider.get_indices()
         idx_lines = [f"{i['symbol']}: ₹{i['ltp']} ({'+' if i['change']>=0 else ''}{i['change_pct']}%)" for i in indices]
-        ctx = "Current Indian Market Snapshot (live):\n" + "\n".join(idx_lines)
-        status = mock_data.get_market_status()
-        ctx += f"\nMarket Status: {status['status']} | IST: {status['ist_time']}"
+        ctx = "Current Indian Market Snapshot:\n" + "\n".join(idx_lines)
+        status = await market_provider.get_market_status()
+        ctx += f"\nMarket Status: {status['status']} | IST: {status['ist_time']} | Source: {status.get('_source', 'SIM')}"
         context_block = f"\n\n[MARKET_CONTEXT]\n{ctx}\n[/MARKET_CONTEXT]\n"
 
     chat_client = LlmChat(
@@ -94,12 +94,12 @@ async def generate_signal(payload: SignalRequest, user: dict = Depends(get_curre
     if not api_key:
         raise HTTPException(status_code=500, detail="AI service not configured")
     symbol = payload.symbol.upper()
-    quote = mock_data.get_quote(symbol)
+    quote = await market_provider.get_quote(symbol)
     if quote is None:
         raise HTTPException(status_code=404, detail="Symbol not found")
     chain = None
     if symbol in ("NIFTY", "BANKNIFTY", "FINNIFTY"):
-        chain = mock_data.get_option_chain(symbol)
+        chain = await market_provider.get_option_chain(symbol)
 
     context = (
         f"Symbol: {symbol}\n"

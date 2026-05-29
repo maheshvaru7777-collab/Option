@@ -1,27 +1,31 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { Robot, SignOut, CircleNotch, Lightning } from "@phosphor-icons/react";
+import { Robot, SignOut, CircleNotch, Lightning, Broadcast } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { formatINR, signClass } from "@/lib/format";
 import { NAV } from "@/constants/testIds";
+import { Link } from "react-router-dom";
 
 export default function TopBar({ onAIToggle }) {
   const { user, logout } = useAuth();
   const [status, setStatus] = useState({ status: "—", ist_time: "--:--" });
   const [pnl, setPnl] = useState(null);
+  const [fyers, setFyers] = useState(null);
 
   useEffect(() => {
     let on = true;
     const load = async () => {
       try {
-        const [s, p] = await Promise.all([
+        const [s, p, f] = await Promise.all([
           api.get("/market/status"),
           api.get("/portfolio/summary"),
+          api.get("/fyers/status"),
         ]);
         if (!on) return;
         setStatus(s.data);
         setPnl(p.data);
+        setFyers(f.data);
       } catch (_) {}
     };
     load();
@@ -36,6 +40,14 @@ export default function TopBar({ onAIToggle }) {
         <span className="overline">{status.status}</span>
         <span className="text-[11px] text-muted-foreground num">IST {status.ist_time}</span>
       </div>
+      <Link to="/fyers" className="group">
+        <div className={`flex items-center gap-1.5 px-2 py-1 border ${fyers?.connected ? "border-bullish/40 bg-bullish/5" : "border-[hsl(var(--ai-accent))]/40 bg-[hsl(var(--ai-accent))]/5"} hover:bg-secondary/50 transition-colors duration-75`}>
+          <Broadcast size={11} weight="duotone" className={fyers?.connected ? "text-bullish" : "text-[hsl(var(--ai-accent))]"} />
+          <span className={`text-[10px] font-bold tracking-wider ${fyers?.connected ? "text-bullish" : "text-[hsl(var(--ai-accent))]"}`}>
+            {fyers?.connected ? "FYERS · LIVE" : "FYERS · SIM"}
+          </span>
+        </div>
+      </Link>
       <div className="h-6 w-px bg-border" />
       <div className="flex items-center gap-4">
         <div>

@@ -16,6 +16,7 @@ from strategies import router as strategies_router
 from brokers import router as brokers_router
 from risk import router as risk_router
 from ai_assistant import router as ai_router
+from fyers_routes import router as fyers_router
 
 
 logging.basicConfig(
@@ -50,6 +51,7 @@ app.include_router(strategies_router)
 app.include_router(brokers_router)
 app.include_router(risk_router)
 app.include_router(ai_router)
+app.include_router(fyers_router)
 
 
 @app.get("/api")
