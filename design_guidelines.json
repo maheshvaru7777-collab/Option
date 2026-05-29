@@ -1,0 +1,113 @@
+{
+  "theme": "dark",
+  "archetype": "Archetype 4 (Swiss & High-Contrast) + Archetype 2 (Performance Pro)",
+  "emotional_tone": "Precision, Institutional Authority, High-Speed, Control",
+  "design_context": "Dashboard (Professional Trading Terminal)",
+  "colors": {
+    "background": "#050505",
+    "surface": "#0F0F13",
+    "surface_secondary": "#1A1A20",
+    "border": "#27272A",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "text_muted": "#52525B",
+    "semantic": {
+      "bullish": "#10B981",
+      "bullish_bg": "rgba(16, 185, 129, 0.1)",
+      "bearish": "#EF4444",
+      "bearish_bg": "rgba(239, 68, 68, 0.1)",
+      "warning": "#F59E0B",
+      "info": "#3B82F6"
+    },
+    "brand_accent": "#2563EB",
+    "ai_assistant_accent": "#6366F1",
+    "rules": [
+      "No full-screen gradients. Color is used strictly for function, status, and data visualization.",
+      "Green/Red semantics MUST be respected everywhere (P&L, volume bars, price changes).",
+      "Use high-contrast text to meet APCA and WCAG AA standards.",
+      "Ensure all panels have a distinct 1px border (#27272A) to separate workspaces without using drop shadows."
+    ]
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Chivo, sans-serif",
+      "body": "IBM Plex Sans, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scales": {
+      "h1": "text-2xl sm:text-3xl font-bold tracking-tight",
+      "h2": "text-xl sm:text-2xl font-semibold tracking-tight",
+      "h3": "text-lg sm:text-xl font-medium",
+      "body": "text-sm",
+      "data_dense": "text-xs font-mono",
+      "micro": "text-[10px] uppercase tracking-widest"
+    },
+    "rules": [
+      "DO NOT USE INTER FOR HEADINGS.",
+      "All tabular data, P&L, prices, and tickers MUST use the Mono font (JetBrains Mono) for proper digit alignment.",
+      "Use uppercase with wide tracking for overlines and tiny labels (e.g., column headers).",
+      "Keep line heights tight (leading-none or leading-tight) in dense data grids."
+    ]
+  },
+  "layout_and_spacing": {
+    "strategy": "The Control Room Grid",
+    "grid_system": "grid-cols-1 md:grid-cols-12 gap-2 or gap-4",
+    "spacing_scale": "Extremely dense. Use p-2, p-3, or p-4 for panel internals. Avoid generous p-8 spacing inside trading widgets to maximize data density.",
+    "patterns": [
+      "Persistent collapsible left sidebar for navigation (Watchlist, Options, Scanners, Algos, Settings).",
+      "Top-left Priority Metric: Global P&L or Account Equity.",
+      "Modular Widget Layout: Panels should feel like dockable windows. Direct children of the grid must stretch.",
+      "Top ticker strip for macro indices (NIFTY, BANKNIFTY, VIX)."
+    ],
+    "surface_treatment": "Grid Borders: Expose the skeleton. border-collapse style layouts with 1px border-border/40. No soft shadows. Sharp corners (rounded-none or rounded-sm)."
+  },
+  "components": {
+    "strategy": "Shadcn UI + Heavy Customization for Density",
+    "rules": [
+      "Cards: Override rounded-xl to rounded-sm. Remove shadows. Use 1px borders.",
+      "Tables: Use Shadcn Table. Make rows compact (py-1 or py-2). Stick header to top.",
+      "Forms/Inputs: Use Shadcn. Strict validation. Do not use native HTML inputs.",
+      "Tabs: Override h-9 to h-auto. Use segmented control styling for timeframe switches (1D, 1W, 1M).",
+      "Charts: Use Lightweight Charts (TradingView) or Recharts for P&L. For Recharts, strictly use the semantic bullish/bearish colors.",
+      "Modals/Dialogs: Use glassmorphism (backdrop-blur-xl bg-black/80) with a 1px white/10 border for the AI Assistant or Order Confirmation panels."
+    ]
+  },
+  "motion": {
+    "philosophy": "Minimal, functional, zero-latency feel.",
+    "rules": [
+      "Disable elaborate entrance animations on data grids (they feel slow).",
+      "Use flash/highlight transitions when a price or P&L updates (e.g., brief green/red background flash fading to transparent).",
+      "Snappy hover states (duration-75 or duration-100)."
+    ]
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "installation": "yarn add @phosphor-icons/react",
+    "usage": "Use Duotone or Regular weight. Keep sizes small (14px to 16px) for inline data, 20px for sidebar."
+  },
+  "testing": {
+    "rules": [
+      "ALL interactive elements MUST have a data-testid attribute.",
+      "Format: kebab-case, role-based. Examples: data-testid='buy-order-btn', data-testid='broker-connect-zerodha', data-testid='ai-chat-input'."
+    ]
+  },
+  "media": {
+    "images": [
+      {
+        "category": "auth_background",
+        "url": "https://static.prod-images.emergentagent.com/jobs/6ec5ae8d-a904-4e43-93f6-71617884a8d9/images/c44ec75e065250bf1d0a818cb055fb4dc1f72e26d421c42a3538fc9741b19639.png",
+        "description": "Abstract high-tech financial data visualization for the login/register screen background. Use with a heavy black overlay (bg-black/60) to ensure form legibility."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Prioritize data density. The app is a professional tool, not a consumer app.",
+    "Strictly adhere to the Bullish/Bearish semantic color scheme for ALL financial metrics.",
+    "Use JetBrains Mono for all numbers, prices, and tables to ensure optical alignment.",
+    "Implement the 'Control Room' grid layout: utilize all available screen real estate with minimal white space.",
+    "Use pure HTML/Tailwind for structural layout (sidebar, topbar, grid), and Shadcn for the interactive widgets (tables, dropdowns).",
+    "Make sure the AI Assistant module feels distinct but integrated, using the ai_assistant_accent color sparingly for its border or header.",
+    "Always apply data-testid to buttons, form inputs, and key layout toggles.",
+    "Do not use card components with large padding; use sharp, dense panels."
+  ]
+}
