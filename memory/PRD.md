@@ -43,8 +43,23 @@ User requested a large-scale enterprise-grade Indian Stock Market Analysis & Alg
 - ✅ Settings page
 - ✅ Backend tests: 34/34 pytest passing
 
+## What's Implemented (2026-02-XX – v2 Fyers LIVE Integration)
+- ✅ Fyers API v3 SDK integration (fyers-apiv3)
+- ✅ Daily token management UI (/fyers page) with 3 paths: Generate OAuth URL → Exchange auth_code, OR direct token paste
+- ✅ Encrypted token storage in MongoDB (`fyers_tokens` collection)
+- ✅ All market endpoints prefer Fyers LIVE data, fall back to mock with `_source` field
+- ✅ Symbol mapping (internal `NIFTY` ↔ Fyers `NSE:NIFTY50-INDEX`, `RELIANCE` ↔ `NSE:RELIANCE-EQ`)
+- ✅ In-memory cache with TTL (quotes 2s, option chain 4s, history 30s) to respect rate limits
+- ✅ Circuit breaker — Fyers failures cool down 30s before retry, but reset on new token save
+- ✅ Async wrapper around sync Fyers SDK via ThreadPoolExecutor
+- ✅ TopBar "FYERS · LIVE / SIM" status badge linking to Fyers page
+- ✅ Sidebar "Fyers Live" nav with broadcast icon
+- ✅ Real NSE option chain with Greeks/IV/OI now flows from Fyers when connected
+- ✅ Backend tests: 47/47 pytest passing (13 new Fyers tests)
+
 ## Test Credentials
 - admin@algotrade.in / Admin@1234 (auto-seeded)
+- Fyers APP_ID configured; ACCESS_TOKEN updated daily by user via UI
 
 ## Backlog (P0/P1/P2)
 ### P0 — to make production-ready

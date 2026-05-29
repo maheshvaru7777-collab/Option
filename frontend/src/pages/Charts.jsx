@@ -72,11 +72,29 @@ export default function Charts() {
         ]);
         if (!on) return;
         setQuote(q.data);
-        const candles = c.data.candles.map((x) => ({
-          time: x.time, open: x.open, high: x.high, low: x.low, close: x.close,
+        // Dedupe + sort + numeric coerce — Fyers can return partial/duplicate timestamps
+        const seen = new Set();
+        const rawCandles = (c.data.candles || [])
+          .map((x) => ({
+            time: Number(x.time),
+            open: Number(x.open),
+            high: Number(x.high),
+            low: Number(x.low),
+            close: Number(x.close),
+            volume: Number(x.volume || 0),
+          }))
+          .filter((x) => {
+            if (!Number.isFinite(x.time) || seen.has(x.time)) return false;
+            seen.add(x.time);
+            return true;
+          })
+          .sort((a, b) => a.time - b.time);
+        const candles = rawCandles.map(({ time, open, high, low, close }) => ({
+          time, open, high, low, close,
         }));
-        const vols = c.data.candles.map((x) => ({
-          time: x.time, value: x.volume,
+        const vols = rawCandles.map((x) => ({
+          time: x.time,
+          value: x.volume,
           color: x.close >= x.open ? "rgba(16, 185, 129, 0.5)" : "rgba(239, 68, 68, 0.5)",
         }));
         candleSeriesRef.current?.setData(candles);
@@ -184,14 +202,16 @@ export default function Charts() {
               <Button
                 data-testid={ORDER.buyBtn}
                 onClick={() => placeOrder("BUY")}
-                className="rounded-none bg-bullish hover:bg-bullish/90 text-black font-bold"
+                style={{ backgroundColor: "hsl(158 64% 52%)", color: "#000" }}
+                className="rounded-none font-bold hover:opacity-90"
               >
                 BUY
               </Button>
               <Button
                 data-testid={ORDER.sellBtn}
                 onClick={() => placeOrder("SELL")}
-                className="rounded-none bg-bearish hover:bg-bearish/90 text-white font-bold"
+                style={{ backgroundColor: "hsl(0 84% 60%)", color: "#fff" }}
+                className="rounded-none font-bold hover:opacity-90"
               >
                 SELL
               </Button>

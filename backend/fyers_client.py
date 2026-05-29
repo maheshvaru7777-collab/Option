@@ -105,9 +105,10 @@ class FyersService:
             "saved_at": datetime.now(timezone.utc).isoformat(),
         }
         await db.fyers_tokens.update_one({"key": "system"}, {"$set": doc}, upsert=True)
-        # invalidate cache and reset client
+        # invalidate cache, reset client and circuit breaker so next call retries immediately
         self._client = None
         self._client_token = None
+        self._last_failure_at = 0
         _cache.clear()
         return {"saved": True, "app_id": self.app_id}
 
